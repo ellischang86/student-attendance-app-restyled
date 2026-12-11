@@ -1,0 +1,129 @@
+import { NextResponse } from 'next/server';
+import prisma from '@/lib/prisma';
+import { requireAuth } from '@/lib/auth';
+
+export async function GET() {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
+  const students = await prisma.student.findMany({
+    select: {
+      student_id: true,
+      full_name: true,
+      nickname: true,
+      birthdate: true,
+      address: true,
+      active_nlk: true,
+      member_type: true,
+      class_id: true,
+      class: { select: { class_name: true } },
+    },
+  });
+
+  const rows = students
+    .map((s) => ({
+      student_id: s.student_id,
+      full_name: s.full_name,
+      nickname: s.nickname,
+      birthdate: s.birthdate,
+      address: s.address,
+      active_nlk: s.active_nlk,
+      member_type: s.member_type,
+      class_id: s.class_id,
+      class_name: s.class?.class_name ?? null,
+      _sort: (s.nickname?.trim() || s.full_name || '') as string,
+    }))
+    .sort((a, b) => a._sort.localeCompare(b._sort))
+    .map(({ _sort, ...rest }) => rest);
+
+  return NextResponse.json(rows);
+}
+
+export async function POST(req: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
+  const { full_name, nickname, birthdate, address, active_nlk, class_id, member_type } = await req.json();
+
+  const student = await prisma.student.create({
+    data: {
+      full_name: full_name?.trim() || null,
+      nickname: nickname?.trim() || null,
+      birthdate: birthdate ? new Date(birthdate) : null,
+      address: address || null,
+      active_nlk: active_nlk === undefined ? true : Boolean(active_nlk),
+      member_type: member_type || 'yes',
+      class_id: class_id || null,
+    },
+  });
+
+  return NextResponse.json({ success: true, student_id: student.student_id });
+}
+
+// Partial update: only the fields present in the body are changed, so a
+// single-cell edit (e.g. just `nickname`) never overwrites the rest of the
+// student's record.
+export async function PUT(req: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
+  const body = await req.json();
+  const { student_id, ...rest } = body;
+
+  if (!student_id) {
+    return NextResponse.json(
+      { success: false, message: 'student_id is required.' },
+      { status: 400 }
+    );
+  }
+
+  const allowedFields = ['full_name', 'nickname', 'birthdate', 'address', 'active_nlk', 'member_type', 'class_id'];
+  const entries = Object.entries(rest).filter(
+    ([key, value]) => allowedFields.includes(key) && value !== undefined
+  );
+
+  if (entries.length === 0) {
+    return NextResponse.json(
+      { success: false, message: 'No fields to update.' },
+      { status: 400 }
+    );
+  }
+
+  if ('full_name' in Object.fromEntries(entries)) {
+    const newName = (rest.full_name as string)?.trim();
+    if (!newName) {
+      return NextResponse.json(
+        { success: false, message: 'Full name cannot be empty.' },
+        { status: 400 }
+      );
+    }
+  }
+
+  const data: Record<string, unknown> = {};
+  for (const [key, value] of entries) {
+    if (value === '' && key !== 'full_name' && key !== 'nickname') {
+      data[key] = null;
+    } else if (key === 'birthdate') {
+      data[key] = value ? new Date(value as string) : null;
+    } else if (key === 'active_nlk') {
+      data[key] = Boolean(value);
+    } else {
+      data[key] = value;
+    }
+  }
+
+  await prisma.student.update({ where: { student_id }, data });
+
+  return NextResponse.json({ success: true });
+}
+
+export async function DELETE(req: Request) {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
+  const { student_id } = await req.json();
+
+  await prisma.student.delete({ where: { student_id } });
+
+  return NextResponse.json({ success: true });
+}

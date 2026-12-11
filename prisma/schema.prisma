@@ -1,0 +1,139 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Schedule {
+  TEN_AM  @map("10AM")
+  TWO_PM  @map("2PM")
+  FOUR_PM @map("4PM")
+}
+
+enum Role {
+  admin
+  teacher
+}
+
+enum MemberType {
+  yes
+  no
+}
+
+model Class {
+  class_id    Int       @id @default(autoincrement())
+  class_name  String    @db.VarChar(50)
+  description String?   @db.VarChar(255)
+  students    Student[]
+
+  @@map("classes")
+}
+
+model Parent {
+  parent_id    Int       @id @default(autoincrement())
+  full_name    String    @db.VarChar(100)
+  phone_number String?   @db.VarChar(20)
+  email        String?   @db.VarChar(100)
+  address      String?   @db.VarChar(255)
+  students     Student[]
+
+  @@map("parents")
+}
+
+model Student {
+  student_id          Int                @id @default(autoincrement())
+  full_name           String?            @db.VarChar(100)
+  nickname            String?            @db.VarChar(50)
+  birthdate           DateTime?          @db.Date
+  address             String?            @db.VarChar(255)
+  active_nlk          Boolean            @default(true)
+  member_type         MemberType         @default(yes)
+  parent_id           Int?
+  class_id            Int?
+  parent              Parent?            @relation(fields: [parent_id], references: [parent_id])
+  class               Class?             @relation(fields: [class_id], references: [class_id])
+  attendance          Attendance[]
+  event_attendance    EventAttendance[]
+  event_group_members EventGroupMember[]
+
+  @@map("students")
+}
+
+model Attendance {
+  attendance_id   Int       @id @default(autoincrement())
+  student_id      Int
+  student         Student   @relation(fields: [student_id], references: [student_id])
+  schedule        Schedule
+  attendance_date DateTime  @db.Date
+  time_in         DateTime?
+  time_out        DateTime?
+  remarks         String?   @db.VarChar(255)
+
+  @@map("attendance")
+}
+
+model Event {
+  event_id          Int               @id @default(autoincrement())
+  event_name        String            @db.VarChar(255)
+  event_description String?
+  event_date        DateTime          @db.Date
+  event_groups      EventGroup[]
+  event_attendance  EventAttendance[]
+  event_group_members EventGroupMember[]
+
+  @@map("events")
+}
+
+model EventAttendance {
+  event_attendance_id Int       @id @default(autoincrement())
+  event_id            Int
+  event               Event     @relation(fields: [event_id], references: [event_id], onDelete: Cascade)
+  student_id          Int
+  student             Student   @relation(fields: [student_id], references: [student_id], onDelete: Cascade)
+  attendance_date     DateTime  @db.Date
+  time_in             DateTime?
+  time_out            DateTime?
+  remarks             String?   @db.VarChar(255)
+
+  @@unique([event_id, student_id])
+  @@map("event_attendance")
+}
+
+model EventGroup {
+  group_id      Int                @id @default(autoincrement())
+  event_id      Int
+  event         Event              @relation(fields: [event_id], references: [event_id], onDelete: Cascade)
+  group_name    String             @db.VarChar(100)
+  group_leaders String?            @db.VarChar(255)
+  members       EventGroupMember[]
+
+  @@map("event_groups")
+}
+
+model EventGroupMember {
+  event_id   Int
+  student_id Int
+  group_id   Int
+  event      Event      @relation(fields: [event_id], references: [event_id], onDelete: Cascade)
+  student    Student    @relation(fields: [student_id], references: [student_id], onDelete: Cascade)
+  group      EventGroup @relation(fields: [group_id], references: [group_id], onDelete: Cascade)
+
+  @@id([student_id, event_id])
+  @@map("event_group_members")
+}
+
+model User {
+  user_id       Int       @id @default(autoincrement())
+  username      String    @unique @db.VarChar(50)
+  password_hash String    @db.VarChar(255)
+  full_name     String?   @db.VarChar(100)
+  role          Role      @default(teacher)
+  is_active     Boolean   @default(true)
+  created_at    DateTime  @default(now())
+  updated_at    DateTime? @updatedAt
+
+  @@map("users")
+}
