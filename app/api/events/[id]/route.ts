@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAdmin, requireAuth } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 
 type Params = { params: Promise<{ id: string }> };
 
 // GET a single event (used by the event attendance page to show its name)
 export async function GET(_req: Request, { params }: Params) {
-  const auth = await requireAuth();
+  const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
   const { id } = await params;

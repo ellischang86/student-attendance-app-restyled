@@ -11,6 +11,7 @@ const PAGE_NAMES: Record<string, string> = {
   '/dashboard': 'DASHBOARD',
   '/events': 'EVENTS',
   '/students': 'STUDENTS',
+  '/users': 'USERS',
 };
 
 function getPageName(pathname: string | null) {

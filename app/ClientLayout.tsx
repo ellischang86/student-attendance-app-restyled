@@ -1,16 +1,14 @@
 'use client';
 
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import Sidebar from '@/components/Sidebar';
 import { SidebarProvider, useSidebar } from '@/components/SidebarContext';
-import { CLIENT_SESSION_KEY } from '@/lib/client-session';
 
 function ClientLayoutContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const mustStartAtLogin = useRef(pathname !== '/');
   const [role, setRole] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [verifiedPathname, setVerifiedPathname] = useState<string | null>(null);
@@ -26,34 +24,24 @@ function ClientLayoutContent({ children }: { children: ReactNode }) {
     updateViewport();
     window.addEventListener('resize', updateViewport);
 
-    if (isLoginPage) {
-      mustStartAtLogin.current = false;
-    } else {
+    if (!isLoginPage) {
       const fetchUser = async () => {
         try {
-          if (mustStartAtLogin.current) {
-            window.sessionStorage.removeItem(CLIENT_SESSION_KEY);
-            const logoutResponse = await fetch('/api/logout', { method: 'POST' });
-            if (!logoutResponse.ok) throw new Error('Could not clear the previous session.');
-            if (active) router.replace('/');
-            return;
-          }
-
-          if (window.sessionStorage.getItem(CLIENT_SESSION_KEY) !== '1') {
-            const logoutResponse = await fetch('/api/logout', { method: 'POST' });
-            if (!logoutResponse.ok) throw new Error('Could not clear the previous session.');
-            if (active) router.replace('/');
-            return;
-          }
-
           const res = await fetch('/api/me', { cache: 'no-store' });
           if (!res.ok) throw new Error('Session verification request failed.');
           const data = await res.json();
-          if (active && data.user) {
+          if (
+            active &&
+            data.user &&
+            (data.user.role === 'admin' || data.user.role === 'teacher')
+          ) {
             setRole(data.user.role);
+            if (data.user.role === 'teacher' && pathname !== '/attendance') {
+              router.replace('/attendance');
+              return;
+            }
             setVerifiedPathname(pathname);
           } else if (active) {
-            window.sessionStorage.removeItem(CLIENT_SESSION_KEY);
             const logoutResponse = await fetch('/api/logout', { method: 'POST' });
             if (!logoutResponse.ok) throw new Error('Could not clear the expired session.');
             if (active) router.replace('/');
@@ -61,7 +49,6 @@ function ClientLayoutContent({ children }: { children: ReactNode }) {
         } catch (error) {
           console.error('Session verification failed:', error);
           if (active) {
-            window.sessionStorage.removeItem(CLIENT_SESSION_KEY);
             router.replace('/');
           }
         } finally {

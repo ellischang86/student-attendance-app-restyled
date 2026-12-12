@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { requireAdmin, requireAuth } from '@/lib/auth';
 
 export async function GET() {
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+
   const classes = await prisma.class.findMany({
-    select: { class_id: true, class_name: true, description: true },
+    select: auth.user.role === 'admin'
+      ? { class_id: true, class_name: true, description: true }
+      : { class_id: true, class_name: true },
     orderBy: { class_name: 'asc' },
   });
 
@@ -11,6 +17,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const auth = await requireAdmin();
+  if (auth.error) return auth.error;
+
   const { class_name, description } = await req.json();
 
   await prisma.class.create({
@@ -21,6 +30,9 @@ export async function POST(req: Request) {
 }
 
 export async function PUT(req: Request) {
+  const auth = await requireAdmin();
+  if (auth.error) return auth.error;
+
   const { class_id, class_name, description } = await req.json();
 
   await prisma.class.update({
@@ -32,6 +44,9 @@ export async function PUT(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const auth = await requireAdmin();
+  if (auth.error) return auth.error;
+
   const { class_id } = await req.json();
 
   await prisma.class.delete({ where: { class_id } });

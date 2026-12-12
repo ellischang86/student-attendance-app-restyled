@@ -310,7 +310,6 @@ export default function AttendancePage() {
           class_id: quickAdd.class_id ? Number(quickAdd.class_id) : null,
           full_name: quickAdd.full_name.trim() || null,
           birthdate,
-          active_nlk: 1,
           member_type: quickAdd.member_type,
         }),
       });

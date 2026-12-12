@@ -1,17 +1,19 @@
 import { cookies } from 'next/headers';
 import jwt from 'jsonwebtoken';
 import { NextResponse } from 'next/server';
+import prisma from '@/lib/prisma';
+import { getJwtSecret } from '@/lib/jwt-secret';
+
+export { getJwtSecret } from '@/lib/jwt-secret';
 
 export type SessionUser = {
   id: number;
   role: 'admin' | 'teacher';
-  iat?: number;
-  exp?: number;
 };
 
 /**
- * Reads the `token` cookie and verifies it. Returns null if missing/invalid
- * instead of throwing, so callers can decide how to respond.
+ * Reads the token and checks the account is still active, so role and account
+ * changes take effect without waiting for the token to expire.
  */
 export async function getSessionUser(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
@@ -19,12 +21,30 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 
   if (!token) return null;
 
+  const secret = getJwtSecret();
+  let decoded: string | jwt.JwtPayload;
   try {
-    const user = jwt.verify(token, process.env.JWT_SECRET as string) as SessionUser;
-    return user;
+    decoded = jwt.verify(token, secret, { algorithms: ['HS256'] });
   } catch {
     return null;
   }
+
+  if (
+    typeof decoded === 'string' ||
+    typeof decoded.id !== 'number' ||
+    !Number.isSafeInteger(decoded.id)
+  ) {
+    return null;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { user_id: decoded.id },
+    select: { user_id: true, role: true, is_active: true },
+  });
+
+  if (!user?.is_active) return null;
+
+  return { id: user.user_id, role: user.role };
 }
 
 type AuthResult =

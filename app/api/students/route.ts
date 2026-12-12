@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/auth';
+import { requireAdmin, requireAuth } from '@/lib/auth';
 import { normalizeFullName, normalizeFullNameOrNickname, normalizeNickname } from '@/lib/student-name';
 
 export async function GET() {
-  const auth = await requireAuth();
+  const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
   const students = await prisma.student.findMany({
@@ -44,7 +44,18 @@ export async function POST(req: Request) {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const { full_name, nickname, birthdate, address, active_nlk, class_id, member_type } = await req.json();
+  const body = await req.json();
+  const { full_name, nickname, birthdate, address, active_nlk, class_id, member_type } = body;
+
+  if (
+    auth.user.role === 'teacher' &&
+    (address !== undefined || active_nlk !== undefined)
+  ) {
+    return NextResponse.json(
+      { success: false, message: 'Teachers can only add students from Attendance.' },
+      { status: 403 }
+    );
+  }
 
   const student = await prisma.student.create({
     data: {
@@ -82,6 +93,16 @@ export async function PUT(req: Request) {
   const entries = Object.entries(rest).filter(
     ([key, value]) => allowedFields.includes(key) && value !== undefined
   );
+
+  if (
+    auth.user.role === 'teacher' &&
+    entries.some(([key]) => !['full_name', 'nickname', 'birthdate', 'member_type', 'class_id'].includes(key))
+  ) {
+    return NextResponse.json(
+      { success: false, message: 'Teachers can only edit attendance-page student fields.' },
+      { status: 403 }
+    );
+  }
 
   if (entries.length === 0) {
     return NextResponse.json(
@@ -123,7 +144,7 @@ export async function PUT(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const auth = await requireAuth();
+  const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
   const { student_id } = await req.json();

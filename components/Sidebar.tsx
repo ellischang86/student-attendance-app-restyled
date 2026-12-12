@@ -98,7 +98,7 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
         {/* Navigation Links */}
         <nav style={{ flex: 1, padding: '20px 0' }}>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {NAV_LINKS.map((link) => (
+            {(isAdmin ? NAV_LINKS : NAV_LINKS.filter((link) => link.href === '/attendance')).map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
@@ -176,6 +176,34 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
                 >
                   <span aria-hidden="true" style={{ fontSize: '1.2rem', minWidth: '25px' }}>🎉</span>
                   {isMobile && <span>Events</span>}
+                </Link>
+              </li>
+            )}
+            {isAdmin && (
+              <li>
+                <Link
+                  href="/users"
+                  aria-label="Users"
+                  onClick={() => {
+                    if (isMobile) setIsOpen(false);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: isMobile ? 'flex-start' : 'center',
+                    padding: isMobile ? '15px 22px' : '15px 0',
+                    gap: isMobile ? '12px' : 0,
+                    color: isActive('/users') ? 'var(--accent)' : 'rgba(255,255,255,0.7)',
+                    textDecoration: 'none',
+                    background: isActive('/users') ? 'rgba(255,255,255,0.1)' : 'transparent',
+                    borderLeft: isActive('/users') ? '3px solid var(--accent)' : '3px solid transparent',
+                    transition: 'all 0.2s ease',
+                    whiteSpace: 'nowrap',
+                  }}
+                  title="Users"
+                >
+                  <span aria-hidden="true" style={{ fontSize: '1.2rem', minWidth: '25px' }}>👤</span>
+                  {isMobile && <span>Users</span>}
                 </Link>
               </li>
             )}

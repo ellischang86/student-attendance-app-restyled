@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { requireAdmin } from '@/lib/auth';
 
 export async function GET(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAdmin();
+  if (auth.error) return auth.error;
+
   const { id } = await context.params;
 
   const groups = await prisma.eventGroup.findMany({
@@ -18,6 +22,9 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAdmin();
+  if (auth.error) return auth.error;
+
   const { id } = await context.params;
   const { group_name } = await req.json();
 
@@ -29,6 +36,9 @@ export async function POST(
 }
 
 export async function PUT(req: Request) {
+  const auth = await requireAdmin();
+  if (auth.error) return auth.error;
+
   const { group_id, group_name } = await req.json();
 
   await prisma.eventGroup.update({
@@ -40,6 +50,9 @@ export async function PUT(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const auth = await requireAdmin();
+  if (auth.error) return auth.error;
+
   const { group_id } = await req.json();
 
   // event_group_members rows cascade-delete automatically via the FK

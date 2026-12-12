@@ -1,31 +1,28 @@
-import { cookies } from 'next/headers';
-import jwt from 'jsonwebtoken';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { getSessionUser } from '@/lib/auth';
 
 export async function GET() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('token')?.value;
+  const sessionUser = await getSessionUser();
+  if (!sessionUser) {
+    return NextResponse.json(
+      { user: null },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
 
-  if (!token) return NextResponse.json({ user: null });
+  const user = await prisma.user.findUnique({
+    where: { user_id: sessionUser.id },
+    select: { full_name: true },
+  });
 
-  try {
-    const decoded: any = jwt.verify(token, process.env.JWT_SECRET as string);
-
-    // The JWT itself only carries { id, role }. We look up full_name fresh
-    // on each request so it can't go stale relative to the users table.
-    const user = await prisma.user.findUnique({
-      where: { user_id: decoded.id },
-      select: { full_name: true },
-    });
-
-    return NextResponse.json({
+  return NextResponse.json(
+    {
       user: {
-        ...decoded,
+        ...sessionUser,
         full_name: user?.full_name ?? null,
       },
-    });
-  } catch {
-    return NextResponse.json({ user: null });
-  }
+    },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 }

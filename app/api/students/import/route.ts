@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 import { normalizeFullNameOrNickname, normalizeNickname } from '@/lib/student-name';
 
 function parseCsv(text: string): string[][] {
@@ -78,7 +78,7 @@ function toDateValue(value?: string) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAuth();
+  const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
   let body: { csvText?: string };

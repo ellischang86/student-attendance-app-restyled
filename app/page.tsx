@@ -1,8 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { FormEvent, useEffect, useState } from 'react';
-import { CLIENT_SESSION_KEY } from '@/lib/client-session';
+import { FormEvent, useState } from 'react';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -11,14 +10,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    try {
-      window.sessionStorage.removeItem(CLIENT_SESSION_KEY);
-    } catch (error) {
-      console.error('Could not clear the session marker:', error);
-    }
-  }, []);
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -38,8 +29,7 @@ export default function LoginPage() {
       const data = await res.json();
 
       if (data.success) {
-        window.sessionStorage.setItem(CLIENT_SESSION_KEY, '1');
-        router.push('/dashboard');
+        router.push(data.role === 'admin' ? '/dashboard' : '/attendance');
       } else {
         setError(data.message || 'Login failed');
       }
@@ -63,10 +53,12 @@ export default function LoginPage() {
 
         <form onSubmit={handleLogin}>
           <div className="mb-3">
-            <label className="form-label">Username</label>
+            <label className="form-label" htmlFor="login-username">Username</label>
             <input
+              id="login-username"
               type="text"
               className="form-control"
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
@@ -74,10 +66,12 @@ export default function LoginPage() {
           </div>
 
           <div className="mb-3">
-            <label className="form-label">Password</label>
+            <label className="form-label" htmlFor="login-password">Password</label>
             <input
+              id="login-password"
               type="password"
               className="form-control"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
