@@ -9,7 +9,7 @@ import { normalizeFullName } from '@/lib/student-name';
 
 type Student = {
   student_id: number;
-  full_name: string;
+  full_name: string | null;
   nickname: string | null;
   birthdate: string | null;
   active_nlk: boolean;
@@ -24,25 +24,6 @@ type Student = {
 type ClassOption = { class_id: number; class_name: string };
 
 type EditableField = 'nickname' | 'full_name' | 'class_id' | 'birthdate' | 'member_type';
-
-type VoiceRecognitionEvent = { results: SpeechRecognitionResultList };
-type VoiceRecognitionErrorEvent = { error: string };
-
-type VoiceRecognition = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  maxAlternatives: number;
-  onstart: (() => void) | null;
-  onresult: ((event: VoiceRecognitionEvent) => void) | null;
-  onerror: ((event: VoiceRecognitionErrorEvent) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-};
-
-type VoiceRecognitionConstructor = new () => VoiceRecognition;
 
 const SCHEDULES = ['10AM', '4PM'] as const;
 
@@ -85,8 +66,6 @@ export default function AttendancePage() {
   const skipBlurCommitRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
-  const voiceRecognitionRef = useRef<VoiceRecognition | null>(null);
-  const [isVoiceSearchActive, setIsVoiceSearchActive] = useState(false);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -98,76 +77,6 @@ export default function AttendancePage() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  useEffect(() => {
-    return () => {
-      const recognition = voiceRecognitionRef.current;
-      if (recognition) {
-        recognition.onend = null;
-        recognition.abort();
-      }
-    };
-  }, []);
-
-  const toggleVoiceSearch = () => {
-    if (voiceRecognitionRef.current) {
-      voiceRecognitionRef.current.stop();
-      return;
-    }
-
-    const speechWindow = window as Window & {
-      SpeechRecognition?: VoiceRecognitionConstructor;
-      webkitSpeechRecognition?: VoiceRecognitionConstructor;
-    };
-    const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
-
-    if (!Recognition) {
-      showToast('Voice search is not supported in this browser. Try Chrome on Android.', 'error');
-      return;
-    }
-
-    const recognition = new Recognition();
-    recognition.lang = 'id-ID';
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    recognition.onstart = () => setSearch('');
-    recognition.onresult = (event) => {
-      const transcript = Array.from({ length: event.results.length }, (_, index) => event.results[index])
-        .filter((result) => result.isFinal)
-        .map((result) => result[0].transcript)
-        .join(' ')
-        .trim();
-
-      if (transcript) setSearch(transcript);
-    };
-    recognition.onerror = (event) => {
-      voiceRecognitionRef.current = null;
-      setIsVoiceSearchActive(false);
-      const message = event.error === 'not-allowed' || event.error === 'service-not-allowed'
-        ? 'Microphone access is blocked. Allow it in your browser settings and try again.'
-        : event.error === 'no-speech'
-          ? 'No speech detected. Try again.'
-          : event.error === 'network'
-            ? 'Voice search needs an internet connection.'
-            : 'Voice search failed. Try again.';
-      showToast(message, 'error');
-    };
-    recognition.onend = () => {
-      voiceRecognitionRef.current = null;
-      setIsVoiceSearchActive(false);
-    };
-
-    voiceRecognitionRef.current = recognition;
-    setIsVoiceSearchActive(true);
-    try {
-      recognition.start();
-    } catch {
-      voiceRecognitionRef.current = null;
-      setIsVoiceSearchActive(false);
-      showToast('Could not start voice search. Check microphone permissions and try again.', 'error');
-    }
-  };
 
   const loadStudents = useCallback(async () => {
     setLoading(true);
@@ -813,19 +722,6 @@ export default function AttendancePage() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
-                <button
-                  type="button"
-                  className={`attendance-voice-search${isVoiceSearchActive ? ' is-listening' : ''}`}
-                  aria-label={isVoiceSearchActive ? 'Stop voice search' : 'Search by voice in Indonesian'}
-                  aria-pressed={isVoiceSearchActive}
-                  title={isVoiceSearchActive ? 'Stop voice search' : 'Search by voice in Indonesian'}
-                  onClick={toggleVoiceSearch}
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                    <rect x="9" y="2" width="6" height="12" rx="3" />
-                    <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
               </div>
             </div>
           </div>

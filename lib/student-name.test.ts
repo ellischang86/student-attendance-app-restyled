@@ -21,6 +21,11 @@ test('converts full names to name-style capitalization', () => {
   assert.equal(normalizeFullName('j. r. sMITh'), 'J. R. Smith');
 });
 
+test('treats missing full names as empty strings', () => {
+  assert.equal(normalizeFullName(null), '');
+  assert.equal(normalizeFullName(undefined), '');
+});
+
 test('uses the nickname as the full name only when full name is blank', () => {
   assert.equal(normalizeFullNameOrNickname('', 'jOHN dOE'), 'John Doe');
   assert.equal(normalizeFullNameOrNickname('  jANE dOE ', 'nickname'), 'Jane Doe');

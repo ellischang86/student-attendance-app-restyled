@@ -7,8 +7,8 @@ export function normalizeNickname(value: string): string {
     .replace(/\bSISTER\b/g, 'Sister');
 }
 
-export function normalizeFullName(value: string): string {
-  return value
+export function normalizeFullName(value: string | null | undefined): string {
+  return (value ?? '')
     .trim()
     .toLocaleLowerCase('id-ID')
     .replace(/(^|[^\p{L}\p{N}])(\p{L})/gu, (_, separator: string, letter: string) => (
