@@ -783,6 +783,43 @@ a {
   min-width: 0;
 }
 
+.attendance-search input {
+  padding-right: 2.75rem;
+}
+
+.attendance-voice-search {
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.attendance-voice-search svg {
+  position: static;
+  transform: none;
+}
+
+.attendance-voice-search:hover,
+.attendance-voice-search:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.attendance-voice-search.is-listening {
+  background: var(--surface-hover);
+  color: var(--danger);
+}
+
 /* ==========================================================================
    Toasts
    ========================================================================== */

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 
 import { useToast } from '@/components/ToastProvider';
 import { compactClassDisplay } from '@/lib/class-display';
-import { formatDateAsDDMMYYYY, parseDateDDMMYYYY } from '@/lib/date-input';
+import { parseDateDDMMYYYY } from '@/lib/date-input';
 
 type Student = {
   student_id: number;
@@ -24,7 +24,33 @@ type ClassOption = { class_id: number; class_name: string };
 
 type EditableField = 'nickname' | 'full_name' | 'class_id' | 'birthdate' | 'member_type';
 
+type VoiceRecognitionEvent = { results: SpeechRecognitionResultList };
+type VoiceRecognitionErrorEvent = { error: string };
+
+type VoiceRecognition = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: VoiceRecognitionEvent) => void) | null;
+  onerror: ((event: VoiceRecognitionErrorEvent) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+};
+
+type VoiceRecognitionConstructor = new () => VoiceRecognition;
+
 const SCHEDULES = ['10AM', '4PM'] as const;
+
+function getLocalDateInputValue() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 function displayName(s: Student) {
   return s.nickname && s.nickname.trim() ? s.nickname : s.full_name;
@@ -38,9 +64,7 @@ export default function AttendancePage() {
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const initialSelectedDate = new Date().toISOString().slice(0, 10);
-  const [selectedDate, setSelectedDate] = useState(initialSelectedDate);
-  const [dateFilterValue, setDateFilterValue] = useState(() => formatDateAsDDMMYYYY(initialSelectedDate));
+  const [selectedDate, setSelectedDate] = useState(() => getLocalDateInputValue());
   const [activeOnly, setActiveOnly] = useState(true);
   const [pendingId, setPendingId] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'NOT_YET' | 'IN' | 'OUT'>('ALL');
@@ -59,6 +83,8 @@ export default function AttendancePage() {
   const skipBlurCommitRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
+  const voiceRecognitionRef = useRef<VoiceRecognition | null>(null);
+  const [isVoiceSearchActive, setIsVoiceSearchActive] = useState(false);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -70,6 +96,75 @@ export default function AttendancePage() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      const recognition = voiceRecognitionRef.current;
+      if (recognition) {
+        recognition.onend = null;
+        recognition.abort();
+      }
+    };
+  }, []);
+
+  const toggleVoiceSearch = () => {
+    if (voiceRecognitionRef.current) {
+      voiceRecognitionRef.current.stop();
+      return;
+    }
+
+    const speechWindow = window as Window & {
+      SpeechRecognition?: VoiceRecognitionConstructor;
+      webkitSpeechRecognition?: VoiceRecognitionConstructor;
+    };
+    const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+
+    if (!Recognition) {
+      showToast('Voice search is not supported in this browser. Try Chrome on Android.', 'error');
+      return;
+    }
+
+    const recognition = new Recognition();
+    recognition.lang = 'id-ID';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (event) => {
+      const transcript = Array.from({ length: event.results.length }, (_, index) => event.results[index])
+        .filter((result) => result.isFinal)
+        .map((result) => result[0].transcript)
+        .join(' ')
+        .trim();
+
+      if (transcript) setSearch(transcript);
+    };
+    recognition.onerror = (event) => {
+      voiceRecognitionRef.current = null;
+      setIsVoiceSearchActive(false);
+      const message = event.error === 'not-allowed' || event.error === 'service-not-allowed'
+        ? 'Microphone access is blocked. Allow it in your browser settings and try again.'
+        : event.error === 'no-speech'
+          ? 'No speech detected. Try again.'
+          : event.error === 'network'
+            ? 'Voice search needs an internet connection.'
+            : 'Voice search failed. Try again.';
+      showToast(message, 'error');
+    };
+    recognition.onend = () => {
+      voiceRecognitionRef.current = null;
+      setIsVoiceSearchActive(false);
+    };
+
+    voiceRecognitionRef.current = recognition;
+    setIsVoiceSearchActive(true);
+    try {
+      recognition.start();
+    } catch {
+      voiceRecognitionRef.current = null;
+      setIsVoiceSearchActive(false);
+      showToast('Could not start voice search. Check microphone permissions and try again.', 'error');
+    }
+  };
 
   const loadStudents = useCallback(async () => {
     setLoading(true);
@@ -618,21 +713,11 @@ export default function AttendancePage() {
               <div className="attendance-filter-controls">
                 <input
                   id="attendanceDate"
-                  type="text"
-                  autoComplete="off"
-                  aria-label="Attendance date (DD/MM/YYYY)"
-                  placeholder="DD/MM/YYYY"
+                  type="date"
+                  aria-label="Attendance date"
                   className="form-control form-control-sm attendance-date"
-                  value={dateFilterValue}
-                  onChange={(e) => {
-                    setDateFilterValue(e.target.value);
-                    const parsedDate = parseDateDDMMYYYY(e.target.value);
-                    if (parsedDate) setSelectedDate(parsedDate);
-                  }}
-                  onBlur={(e) => {
-                    const parsedDate = parseDateDDMMYYYY(e.currentTarget.value);
-                    setDateFilterValue(formatDateAsDDMMYYYY(parsedDate || selectedDate));
-                  }}
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value || getLocalDateInputValue())}
                 />
                 <select
                   className="form-select form-select-sm attendance-filter"
@@ -699,6 +784,19 @@ export default function AttendancePage() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
+                <button
+                  type="button"
+                  className={`attendance-voice-search${isVoiceSearchActive ? ' is-listening' : ''}`}
+                  aria-label={isVoiceSearchActive ? 'Stop voice search' : 'Search by voice in Indonesian'}
+                  aria-pressed={isVoiceSearchActive}
+                  title={isVoiceSearchActive ? 'Stop voice search' : 'Search by voice in Indonesian'}
+                  onClick={toggleVoiceSearch}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <rect x="9" y="2" width="6" height="12" rx="3" />
+                    <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
               </div>
             </div>
           </div>

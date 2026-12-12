@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
+import { CLIENT_SESSION_KEY } from '@/lib/client-session';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -10,6 +11,14 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.removeItem(CLIENT_SESSION_KEY);
+    } catch (error) {
+      console.error('Could not clear the session marker:', error);
+    }
+  }, []);
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -29,11 +38,12 @@ export default function LoginPage() {
       const data = await res.json();
 
       if (data.success) {
+        window.sessionStorage.setItem(CLIENT_SESSION_KEY, '1');
         router.push('/dashboard');
       } else {
         setError(data.message || 'Login failed');
       }
-    } catch (err) {
+    } catch {
       setError('Something went wrong');
     } finally {
       setLoading(false);
