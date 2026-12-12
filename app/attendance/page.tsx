@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { useToast } from '@/components/ToastProvider';
 import { compactClassDisplay } from '@/lib/class-display';
 import { parseDateDDMMYYYY } from '@/lib/date-input';
+import { normalizeFullName } from '@/lib/student-name';
 
 type Student = {
   student_id: number;
@@ -32,6 +33,7 @@ type VoiceRecognition = {
   continuous: boolean;
   interimResults: boolean;
   maxAlternatives: number;
+  onstart: (() => void) | null;
   onresult: ((event: VoiceRecognitionEvent) => void) | null;
   onerror: ((event: VoiceRecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
@@ -53,7 +55,7 @@ function getLocalDateInputValue() {
 }
 
 function displayName(s: Student) {
-  return s.nickname && s.nickname.trim() ? s.nickname : s.full_name;
+  return s.nickname && s.nickname.trim() ? s.nickname : normalizeFullName(s.full_name);
 }
 
 export default function AttendancePage() {
@@ -129,6 +131,7 @@ export default function AttendancePage() {
     recognition.continuous = false;
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
+    recognition.onstart = () => setSearch('');
     recognition.onresult = (event) => {
       const transcript = Array.from({ length: event.results.length }, (_, index) => event.results[index])
         .filter((result) => result.isFinal)
@@ -318,12 +321,39 @@ export default function AttendancePage() {
         return;
       }
 
-      showToast(
-        `${quickAdd.nickname.trim() || quickAdd.full_name.trim() || 'Student'} added`,
-        'success'
-      );
+      const newStudentName = quickAdd.nickname.trim() || quickAdd.full_name.trim() || 'Student';
+      let checkInError: string | null = null;
+      if (typeof data.student_id !== 'number') {
+        checkInError = 'Could not identify the new student.';
+      } else {
+        try {
+          const checkInRes = await fetch('/api/attendance', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              student_id: data.student_id,
+              schedule,
+              date: selectedDate,
+              action: 'IN',
+            }),
+          });
+          const checkInData = await checkInRes.json();
+          if (!checkInData.success) {
+            checkInError = checkInData.message || 'Please check in manually.';
+          }
+        } catch {
+          checkInError = 'Could not reach attendance service.';
+        }
+      }
+
       setQuickAdd({ nickname: '', class_id: '', full_name: '', birthdate: '', member_type: 'yes' });
       await loadStudents();
+
+      if (checkInError) {
+        showToast(`${newStudentName} was added, but check-in failed: ${checkInError}`, 'error');
+      } else {
+        showToast(`${newStudentName} added and checked in`, 'success');
+      }
     } catch {
       showToast('Could not add student.', 'error');
     } finally {
@@ -337,7 +367,7 @@ export default function AttendancePage() {
   const startEdit = (student: Student, field: EditableField) => {
     let current = '';
     if (field === 'nickname') current = student.nickname || '';
-    else if (field === 'full_name') current = student.full_name || '';
+    else if (field === 'full_name') current = normalizeFullName(student.full_name || '');
     else if (field === 'birthdate') current = student.birthdate ? student.birthdate.slice(0, 10) : '';
     else if (field === 'class_id') current = student.class_id ? String(student.class_id) : '';
     else if (field === 'member_type') current = student.member_type || 'yes';
@@ -894,7 +924,7 @@ export default function AttendancePage() {
                             <summary>Details</summary>
                           </details>
                         </td>
-                        <td data-label="Full name">{renderEditableText(s, 'full_name', s.full_name)}</td>
+                        <td data-label="Full name">{renderEditableText(s, 'full_name', normalizeFullName(s.full_name))}</td>
                         <td data-label="Class">{renderEditableClass(s)}</td>
                         <td data-label="Member">{renderEditableMemberType(s)}</td>
                         <td data-label="Birth date">{renderEditableBirthdate(s)}</td>

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { normalizeFullName, normalizeFullNameOrNickname, normalizeNickname } from '@/lib/student-name';
 
 export async function GET() {
   const auth = await requireAuth();
@@ -47,8 +48,8 @@ export async function POST(req: Request) {
 
   const student = await prisma.student.create({
     data: {
-      full_name: full_name?.trim() || null,
-      nickname: nickname?.trim() || null,
+      full_name: normalizeFullNameOrNickname(full_name, nickname),
+      nickname: nickname?.trim() ? normalizeNickname(nickname) : null,
       birthdate: birthdate ? new Date(birthdate) : null,
       address: address || null,
       active_nlk: active_nlk === undefined ? true : Boolean(active_nlk),
@@ -90,7 +91,7 @@ export async function PUT(req: Request) {
   }
 
   if ('full_name' in Object.fromEntries(entries)) {
-    const newName = (rest.full_name as string)?.trim();
+    const newName = typeof rest.full_name === 'string' ? rest.full_name.trim() : '';
     if (!newName) {
       return NextResponse.json(
         { success: false, message: 'Full name cannot be empty.' },
@@ -107,6 +108,10 @@ export async function PUT(req: Request) {
       data[key] = value ? new Date(value as string) : null;
     } else if (key === 'active_nlk') {
       data[key] = Boolean(value);
+    } else if (key === 'full_name' && typeof value === 'string') {
+      data[key] = normalizeFullName(value);
+    } else if (key === 'nickname' && typeof value === 'string') {
+      data[key] = normalizeNickname(value);
     } else {
       data[key] = value;
     }

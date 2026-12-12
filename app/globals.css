@@ -785,6 +785,7 @@ a {
 
 .attendance-search input {
   padding-right: 2.75rem;
+  min-height: 2.5rem;
 }
 
 .attendance-voice-search {
@@ -792,8 +793,8 @@ a {
   top: 50%;
   right: 0.35rem;
   display: grid;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   place-items: center;
   transform: translateY(-50%);
@@ -1010,9 +1011,14 @@ a {
     font-size: 0.82rem;
   }
 
-  .attendance-sticky-area,
-  [data-attendance-toolbar] {
+  .attendance-sticky-area {
     position: static !important;
+    display: contents;
+  }
+
+  [data-attendance-toolbar] {
+    position: sticky !important;
+    top: 80px !important;
   }
 
   .attendance-quick-add-summary {

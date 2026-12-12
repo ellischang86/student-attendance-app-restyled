@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { normalizeFullNameOrNickname, normalizeNickname } from '@/lib/student-name';
 
 function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -137,8 +138,8 @@ export async function POST(req: Request) {
         const className = values[columnIndexes.className] || '';
         const classId = className ? classLookup.get(className.trim().toLowerCase()) ?? null : null;
 
-        const normalizedFullName = fullName.trim() || null;
-        const normalizedNickname = nickname.trim() || null;
+        const normalizedFullName = normalizeFullNameOrNickname(fullName, nickname);
+        const normalizedNickname = nickname.trim() ? normalizeNickname(nickname) : null;
         const normalizedAddress = address.trim() || null;
 
         if (!normalizedFullName && !normalizedNickname) {
