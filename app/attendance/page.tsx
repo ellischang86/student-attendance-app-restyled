@@ -152,7 +152,13 @@ export default function AttendancePage() {
       } else if (action === 'OUT') showToast(`${name} checked out`, 'success');
       else showToast(`${name} reset`, 'info');
 
-      await loadStudents();
+      const actionTime = new Date().toISOString();
+      setStudents((current) => current.map((item) => {
+        if (item.student_id !== student.student_id) return item;
+        if (action === 'IN') return { ...item, status: 'IN', time_in: actionTime, time_out: null };
+        if (action === 'OUT') return { ...item, status: 'OUT', time_out: actionTime };
+        return { ...item, status: 'NOT_YET', time_in: null, time_out: null };
+      }));
     } catch {
       showToast('Action failed.', 'error');
     } finally {
@@ -174,7 +180,7 @@ export default function AttendancePage() {
     }
 
     try {
-      await Promise.all(
+      const responses = await Promise.all(
         targets.map((s) =>
           fetch('/api/attendance', {
             method: 'POST',
@@ -183,13 +189,27 @@ export default function AttendancePage() {
           })
         )
       );
+      const results = await Promise.all(responses.map((response) => response.json()));
+      const failedIndex = results.findIndex((result, index) => !responses[index].ok || !result.success);
+      if (failedIndex !== -1) {
+        showToast(results[failedIndex].message || 'Some attendance records could not be updated.', 'error');
+        await loadStudents();
+        return;
+      }
+
+      const actionTime = new Date().toISOString();
+      const targetIds = new Set(targets.map((student) => student.student_id));
+      setStudents((current) => current.map((student) => {
+        if (!targetIds.has(student.student_id)) return student;
+        if (action === 'OUT') return { ...student, status: 'OUT', time_out: actionTime };
+        return { ...student, status: 'NOT_YET', time_in: null, time_out: null };
+      }));
       showToast(
         action === 'OUT'
           ? `${targets.length} student(s) checked out`
           : `${targets.length} student(s) reset`,
         'success'
       );
-      await loadStudents();
     } catch {
       showToast('Bulk action failed.', 'error');
     } finally {
@@ -231,7 +251,7 @@ export default function AttendancePage() {
 
       const newStudentName = quickAdd.nickname.trim() || quickAdd.full_name.trim() || 'Student';
       let checkInError: string | null = null;
-      if (typeof data.student_id !== 'number') {
+      if (typeof data.student_id !== 'number' || !data.student) {
         checkInError = 'Could not identify the new student.';
       } else {
         try {
@@ -254,8 +274,20 @@ export default function AttendancePage() {
         }
       }
 
+      if (data.student) {
+        const checkedInAt = checkInError ? null : new Date().toISOString();
+        const addedStudent: Student = {
+          ...data.student,
+          active_nlk: Boolean(data.student.active_nlk),
+          status: checkedInAt ? 'IN' : 'NOT_YET',
+          time_in: checkedInAt,
+          time_out: null,
+        };
+        setStudents((current) => [...current, addedStudent].sort((a, b) =>
+          displayName(a).localeCompare(displayName(b))
+        ));
+      }
       setQuickAdd({ nickname: '', class_id: '', full_name: '', birthdate: '', member_type: 'yes' });
-      await loadStudents();
 
       if (checkInError) {
         showToast(`${newStudentName} was added, but check-in failed: ${checkInError}`, 'error');
@@ -315,7 +347,11 @@ export default function AttendancePage() {
         showToast(data.message || 'Could not save change.', 'error');
       } else {
         showToast('Saved', 'success');
-        await loadStudents();
+        setStudents((current) => current.map((student) => (
+          student.student_id === studentId
+            ? { ...student, ...data.student }
+            : student
+        )));
       }
     } catch {
       showToast('Could not save change.', 'error');

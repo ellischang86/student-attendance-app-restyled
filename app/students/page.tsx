@@ -7,20 +7,36 @@ import { compactClassDisplay } from '@/lib/class-display';
 
 type Student = {
   student_id: number;
-  full_name: string;
-  nickname: string;
-  birthdate: string;
-  address: string;
+  full_name: string | null;
+  nickname: string | null;
+  birthdate: string | null;
+  address: string | null;
   active_nlk: boolean | number | string;
   member_type: 'yes' | 'no';
   class_id?: number | null;
   class_name?: string | null;
 };
 
+type StudentForm = {
+  full_name: string;
+  nickname: string;
+  birthdate: string;
+  address: string;
+  active_nlk: boolean;
+  member_type: 'yes' | 'no';
+  class_id: number | null;
+};
+
 type MemberFilter = 'ALL' | 'yes' | 'no';
 type ActiveFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
 type ClassOption = { class_id: number; class_name: string };
 type EditableField = 'nickname' | 'full_name' | 'class_id' | 'birthdate' | 'address' | 'member_type' | 'active_nlk';
+
+function sortStudents(students: Student[]) {
+  return [...students].sort((a, b) =>
+    (a.nickname?.trim() || a.full_name || '').localeCompare(b.nickname?.trim() || b.full_name || '')
+  );
+}
 
 export default function StudentsPage() {
   const { showToast } = useToast();
@@ -29,7 +45,7 @@ export default function StudentsPage() {
   const [search, setSearch] = useState('');
   const [memberFilter, setMemberFilter] = useState<MemberFilter>('ALL');
   const [activeFilter, setActiveFilter] = useState<ActiveFilter>('ALL');
-  const [form, setForm] = useState<Omit<Student, 'student_id'>>({
+  const [form, setForm] = useState<StudentForm>({
     full_name: '',
     nickname: '',
     birthdate: '',
@@ -120,10 +136,13 @@ export default function StudentsPage() {
         showToast(data.message || 'Could not save student.', 'error');
         return;
       }
+      if (!data.student || typeof data.student.student_id !== 'number') {
+        throw new Error('Student was saved but could not be added to the list.');
+      }
 
       showToast('Student added', 'success');
       resetForm();
-      await fetchStudents();
+      setStudents((current) => sortStudents([...current, data.student]));
     } catch {
       showToast('Could not save student.', 'error');
     } finally {
@@ -132,13 +151,20 @@ export default function StudentsPage() {
   };
 
   const handleDelete = async (id: number) => {
-    await fetch('/api/students', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ student_id: id }),
-    });
-
-    fetchStudents();
+    try {
+      const response = await fetch('/api/students', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ student_id: id }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Could not delete student.');
+      }
+      setStudents((current) => current.filter((student) => student.student_id !== id));
+    } catch (deleteError) {
+      showToast(deleteError instanceof Error ? deleteError.message : 'Could not delete student.', 'error');
+    }
   };
 
   const handleCsvImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -163,7 +189,7 @@ export default function StudentsPage() {
       }
 
       showToast(data.message || 'Students imported', 'success');
-      setTimeout(() => window.location.reload(), 300);
+      await fetchStudents();
     } catch {
       showToast('Could not import students.', 'error');
     } finally {
@@ -266,8 +292,13 @@ export default function StudentsPage() {
       if (!data.success) {
         showToast(data.message || 'Could not save change.', 'error');
       } else {
+        if (!data.student || data.student.student_id !== studentId) {
+          throw new Error('Student was updated but could not be refreshed.');
+        }
         showToast('Saved', 'success');
-        await fetchStudents();
+        setStudents((current) => sortStudents(current.map((student) => (
+          student.student_id === studentId ? data.student : student
+        ))));
       }
     } catch {
       showToast('Could not save change.', 'error');

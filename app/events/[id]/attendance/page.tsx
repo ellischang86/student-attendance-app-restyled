@@ -97,7 +97,13 @@ export default function EventAttendancePage() {
       else if (action === 'OUT') showToast(`${name} checked out`, 'success');
       else showToast(`${name} reset`, 'info');
 
-      await loadData();
+      const actionTime = new Date().toISOString();
+      setStudents((current) => current.map((item) => {
+        if (item.student_id !== student.student_id) return item;
+        if (action === 'IN') return { ...item, time_in: actionTime, time_out: null };
+        if (action === 'OUT') return { ...item, time_out: actionTime };
+        return { ...item, time_in: null, time_out: null };
+      }));
     } catch {
       showToast('Action failed.', 'error');
     } finally {
@@ -118,15 +124,21 @@ export default function EventAttendancePage() {
       );
       const responses = await Promise.all(requests);
       const json = await Promise.all(responses.map((res) => res.json()));
-      const failed = json.find((item) => !item.success);
+      const failedIndex = json.findIndex((item, index) => !responses[index].ok || !item.success);
 
-      if (failed) {
-        showToast(failed.message || 'Bulk check out partially failed.', 'error');
+      if (failedIndex !== -1) {
+        showToast(json[failedIndex].message || 'Bulk check out partially failed.', 'error');
+        await loadData();
       } else {
         showToast('Checked out all present students.', 'success');
+        const actionTime = new Date().toISOString();
+        const checkedOutIds = new Set(inStudents.map((student) => student.student_id));
+        setStudents((current) => current.map((student) => (
+          checkedOutIds.has(student.student_id)
+            ? { ...student, time_out: actionTime }
+            : student
+        )));
       }
-
-      await loadData();
     } catch {
       showToast('Bulk check out failed.', 'error');
     } finally {

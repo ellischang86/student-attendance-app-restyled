@@ -3,22 +3,39 @@ import prisma from '@/lib/prisma';
 import { requireAdmin, requireAuth } from '@/lib/auth';
 import { normalizeFullName, normalizeFullNameOrNickname, normalizeNickname } from '@/lib/student-name';
 
+const STUDENT_SELECT = {
+  student_id: true,
+  full_name: true,
+  nickname: true,
+  birthdate: true,
+  address: true,
+  active_nlk: true,
+  member_type: true,
+  class_id: true,
+  class: { select: { class_name: true } },
+} as const;
+
+function toStudentResponse(student: {
+  student_id: number;
+  full_name: string | null;
+  nickname: string | null;
+  birthdate: Date | null;
+  address: string | null;
+  active_nlk: boolean;
+  member_type: string | null;
+  class_id: number | null;
+  class: { class_name: string } | null;
+}) {
+  const { class: studentClass, ...studentData } = student;
+  return { ...studentData, class_name: studentClass?.class_name ?? null };
+}
+
 export async function GET() {
   const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
   const students = await prisma.student.findMany({
-    select: {
-      student_id: true,
-      full_name: true,
-      nickname: true,
-      birthdate: true,
-      address: true,
-      active_nlk: true,
-      member_type: true,
-      class_id: true,
-      class: { select: { class_name: true } },
-    },
+    select: STUDENT_SELECT,
   });
 
   const rows = students
@@ -67,9 +84,14 @@ export async function POST(req: Request) {
       member_type: member_type || 'yes',
       class_id: class_id || null,
     },
+    select: STUDENT_SELECT,
   });
 
-  return NextResponse.json({ success: true, student_id: student.student_id });
+  return NextResponse.json({
+    success: true,
+    student_id: student.student_id,
+    student: toStudentResponse(student),
+  });
 }
 
 // Partial update: only the fields present in the body are changed, so a
@@ -138,9 +160,13 @@ export async function PUT(req: Request) {
     }
   }
 
-  await prisma.student.update({ where: { student_id }, data });
+  const student = await prisma.student.update({
+    where: { student_id },
+    data,
+    select: STUDENT_SELECT,
+  });
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, student: toStudentResponse(student) });
 }
 
 export async function DELETE(req: Request) {
