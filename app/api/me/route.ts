@@ -13,13 +13,14 @@ export async function GET() {
 
   const user = await prisma.user.findUnique({
     where: { user_id: sessionUser.id },
-    select: { full_name: true },
+    select: { username: true, full_name: true },
   });
 
   return NextResponse.json(
     {
       user: {
         ...sessionUser,
+        username: user?.username ?? null,
         full_name: user?.full_name ?? null,
       },
     },

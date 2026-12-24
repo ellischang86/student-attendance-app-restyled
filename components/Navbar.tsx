@@ -29,7 +29,7 @@ function getPageName(pathname: string | null) {
   return '';
 }
 
-export default function Navbar() {
+export default function Navbar({ username }: { username: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const { setIsOpen } = useSidebar();
@@ -151,11 +151,25 @@ export default function Navbar() {
             fontSize: '0.82rem',
             fontWeight: 500,
             letterSpacing: '0.02em',
+            gap: '10px',
             minWidth: 0,
             textAlign: 'center',
           }}
         >
-          {currentDateTime}
+          {username && (
+            <span
+              style={{
+                color: 'var(--muted)',
+                fontFamily: 'var(--font-mono)',
+                fontSize: '0.72rem',
+                fontWeight: 500,
+                letterSpacing: '0.02em',
+              }}
+            >
+              {username}
+            </span>
+          )}
+          <span>{currentDateTime}</span>
         </div>
 
         <div className="app-navbar-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

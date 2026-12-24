@@ -10,6 +10,7 @@ function ClientLayoutContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [role, setRole] = useState<string | null>(null);
+  const [username, setUsername] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [verifiedPathname, setVerifiedPathname] = useState<string | null>(null);
   const [isMobile, setIsMobile] = useState(false);
@@ -36,6 +37,7 @@ function ClientLayoutContent({ children }: { children: ReactNode }) {
             (data.user.role === 'admin' || data.user.role === 'teacher')
           ) {
             setRole(data.user.role);
+            setUsername(typeof data.user.username === 'string' ? data.user.username : '');
             if (data.user.role === 'teacher' && pathname !== '/attendance') {
               router.replace('/attendance');
               return;
@@ -78,7 +80,7 @@ function ClientLayoutContent({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <Navbar />
+      <Navbar username={username} />
       <Sidebar isAdmin={role === 'admin'} />
       <div
         style={{
