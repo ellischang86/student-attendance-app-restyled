@@ -92,49 +92,42 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ success: false, message: 'Invalid action.' }, { status: 400 });
   }
 
-  // event_attendance has a UNIQUE(event_id, student_id) constraint in the
-  // live schema — a student can only ever have one attendance row per
-  // event (not one per day), so we look it up via that compound key rather
-  // than filtering by date.
-  const existing = await prisma.eventAttendance.findUnique({
-    where: { event_id_student_id: { event_id: eventId, student_id } },
-  });
-
   try {
     if (action === 'IN') {
-      if (existing) {
-        await prisma.eventAttendance.update({
-          where: { event_attendance_id: existing.event_attendance_id },
-          data: { time_in: new Date(), time_out: null },
-        });
-      } else {
-        const event = await prisma.event.findUnique({ where: { event_id: eventId } });
-        await prisma.eventAttendance.create({
-          data: {
-            event_id: eventId,
-            student_id,
-            attendance_date: event?.event_date ?? new Date(),
-            time_in: new Date(),
-          },
-        });
+      const event = await prisma.event.findUnique({ where: { event_id: eventId } });
+      if (!event) {
+        return NextResponse.json(
+          { success: false, message: 'Event not found.' },
+          { status: 404 }
+        );
       }
+
+      const timeIn = new Date();
+      await prisma.eventAttendance.upsert({
+        where: { event_id_student_id: { event_id: eventId, student_id } },
+        create: {
+          event_id: eventId,
+          student_id,
+          attendance_date: event.event_date,
+          time_in: timeIn,
+        },
+        update: { time_in: timeIn, time_out: null },
+      });
     } else if (action === 'OUT') {
-      if (!existing || !existing.time_in) {
+      const outcome = await prisma.eventAttendance.updateMany({
+        where: { event_id: eventId, student_id, time_in: { not: null } },
+        data: { time_out: new Date() },
+      });
+      if (outcome.count === 0) {
         return NextResponse.json(
           { success: false, message: 'Student has not checked in yet.' },
           { status: 400 }
         );
       }
-      await prisma.eventAttendance.update({
-        where: { event_attendance_id: existing.event_attendance_id },
-        data: { time_out: new Date() },
-      });
     } else if (action === 'CANCEL') {
-      if (existing) {
-        await prisma.eventAttendance.delete({
-          where: { event_attendance_id: existing.event_attendance_id },
-        });
-      }
+      await prisma.eventAttendance.deleteMany({
+        where: { event_id: eventId, student_id },
+      });
     }
 
     return NextResponse.json({ success: true });

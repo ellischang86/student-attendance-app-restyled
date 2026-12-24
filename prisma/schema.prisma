@@ -72,6 +72,7 @@ model Attendance {
   time_out        DateTime?
   remarks         String?   @db.VarChar(255)
 
+  @@unique([student_id, schedule, attendance_date])
   @@map("attendance")
 }
 

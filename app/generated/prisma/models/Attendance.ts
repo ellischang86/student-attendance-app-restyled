@@ -252,6 +252,7 @@ export type AttendanceOrderByWithRelationInput = {
 
 export type AttendanceWhereUniqueInput = Prisma.AtLeast<{
   attendance_id?: number
+  student_id_schedule_attendance_date?: Prisma.AttendanceStudent_idScheduleAttendance_dateCompoundUniqueInput
   AND?: Prisma.AttendanceWhereInput | Prisma.AttendanceWhereInput[]
   OR?: Prisma.AttendanceWhereInput[]
   NOT?: Prisma.AttendanceWhereInput | Prisma.AttendanceWhereInput[]
@@ -262,7 +263,7 @@ export type AttendanceWhereUniqueInput = Prisma.AtLeast<{
   time_out?: Prisma.DateTimeNullableFilter<"Attendance"> | Date | string | null
   remarks?: Prisma.StringNullableFilter<"Attendance"> | string | null
   student?: Prisma.XOR<Prisma.StudentScalarRelationFilter, Prisma.StudentWhereInput>
-}, "attendance_id">
+}, "attendance_id" | "student_id_schedule_attendance_date">
 
 export type AttendanceOrderByWithAggregationInput = {
   attendance_id?: Prisma.SortOrder
@@ -366,6 +367,12 @@ export type AttendanceListRelationFilter = {
 
 export type AttendanceOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
+}
+
+export type AttendanceStudent_idScheduleAttendance_dateCompoundUniqueInput = {
+  student_id: number
+  schedule: $Enums.Schedule
+  attendance_date: Date | string
 }
 
 export type AttendanceCountOrderByAggregateInput = {

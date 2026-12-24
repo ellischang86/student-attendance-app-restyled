@@ -88,10 +88,6 @@ export async function GET(req: Request) {
 // ---------------------------------------------------------------------------
 // POST /api/attendance
 // body: { student_id, schedule, action: 'IN' | 'OUT' | 'CANCEL' }
-//
-// The `attendance` table has no unique key on (student_id, schedule, date),
-// so instead of relying on an upsert we look the row up first and decide
-// whether to insert, update, or delete.
 // ---------------------------------------------------------------------------
 export async function POST(req: Request) {
   const auth = await requireAuth();
@@ -120,42 +116,49 @@ export async function POST(req: Request) {
   const dbSchedule = SCHEDULE_TO_DB[schedule];
   const dbDate = new Date(attendanceDate);
 
-  const existing = await prisma.attendance.findFirst({
-    where: { student_id, schedule: dbSchedule, attendance_date: dbDate },
-  });
-
   try {
     if (action === 'IN') {
-      if (existing) {
-        await prisma.attendance.update({
-          where: { attendance_id: existing.attendance_id },
-          data: { time_in: new Date(), time_out: null },
-        });
-      } else {
-        await prisma.attendance.create({
-          data: {
+      const timeIn = new Date();
+      await prisma.attendance.upsert({
+        where: {
+          student_id_schedule_attendance_date: {
             student_id,
             schedule: dbSchedule,
             attendance_date: dbDate,
-            time_in: new Date(),
           },
-        });
-      }
+        },
+        create: {
+          student_id,
+          schedule: dbSchedule,
+          attendance_date: dbDate,
+          time_in: timeIn,
+        },
+        update: { time_in: timeIn, time_out: null },
+      });
     } else if (action === 'OUT') {
-      if (!existing || !existing.time_in) {
+      const outcome = await prisma.attendance.updateMany({
+        where: {
+          student_id,
+          schedule: dbSchedule,
+          attendance_date: dbDate,
+          time_in: { not: null },
+        },
+        data: { time_out: new Date() },
+      });
+      if (outcome.count === 0) {
         return NextResponse.json(
           { success: false, message: 'Student has not checked in yet.' },
           { status: 400 }
         );
       }
-      await prisma.attendance.update({
-        where: { attendance_id: existing.attendance_id },
-        data: { time_out: new Date() },
-      });
     } else if (action === 'CANCEL') {
-      if (existing) {
-        await prisma.attendance.delete({ where: { attendance_id: existing.attendance_id } });
-      }
+      await prisma.attendance.deleteMany({
+        where: {
+          student_id,
+          schedule: dbSchedule,
+          attendance_date: dbDate,
+        },
+      });
     }
 
     return NextResponse.json({ success: true });

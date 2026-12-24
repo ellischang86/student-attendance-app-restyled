@@ -57,11 +57,26 @@ the one-off data migration script.
 
 ### 3. Create the schema in Postgres
 ```bash
-npx prisma migrate dev --name init
+npx prisma migrate dev
 ```
-This reads `prisma/schema.prisma`, creates the migration SQL, applies it to
-your Prisma Postgres database, and generates the client into
-`app/generated/prisma`.
+This applies pending migrations from `prisma/migrations` and generates the
+client into `app/generated/prisma`.
+
+The attendance uniqueness migration prevents simultaneous check-ins from
+creating duplicate rows. Before applying it to an existing database or
+importing attendance data, check for duplicates:
+
+```sql
+SELECT student_id, schedule, attendance_date, COUNT(*) AS row_count
+FROM attendance
+GROUP BY student_id, schedule, attendance_date
+HAVING COUNT(*) > 1;
+```
+
+Reconcile any returned rows in the source or target database before applying
+the migration or importing attendance data; it intentionally fails rather
+than discard existing attendance data. In production, apply pending
+migrations with `npx prisma migrate deploy`.
 
 ### 4. Migrate your existing data
 Set the source MySQL credentials (your existing
