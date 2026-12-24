@@ -46,6 +46,7 @@ export default function AttendancePage() {
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [loading, setLoading] = useState(true);
+  const [liveUpdateError, setLiveUpdateError] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedDate, setSelectedDate] = useState(() => getLocalDateInputValue());
   const [activeOnly, setActiveOnly] = useState(true);
@@ -54,6 +55,8 @@ export default function AttendancePage() {
   const [memberFilter, setMemberFilter] = useState<'ALL' | 'yes' | 'no'>('ALL');
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(80);
+  const attendanceRequestInFlightRef = useRef(false);
+  const bulkActionInFlightRef = useRef(false);
 
   // ----- Quick add -----
   const [quickAdd, setQuickAdd] = useState({ nickname: '', class_id: '', full_name: '', birthdate: '', member_type: 'yes' as 'yes' | 'no' });
@@ -78,25 +81,31 @@ export default function AttendancePage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const loadStudents = useCallback(async () => {
-    setLoading(true);
+  const loadStudents = useCallback(async (background = false) => {
+    if (attendanceRequestInFlightRef.current) return;
+    attendanceRequestInFlightRef.current = true;
+    if (!background) setLoading(true);
     try {
       const params = new URLSearchParams({
         schedule,
         date: selectedDate,
         includeInactive: activeOnly ? '0' : '1',
       });
-      const res = await fetch(`/api/attendance?${params.toString()}`);
+      const res = await fetch(`/api/attendance?${params.toString()}`, { cache: 'no-store' });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         setStudents(data.students);
+        setLiveUpdateError(false);
       } else {
-        showToast(data.message || 'Failed to load attendance.', 'error');
+        setLiveUpdateError(true);
+        if (!background) showToast(data.message || 'Failed to load attendance.', 'error');
       }
     } catch {
-      showToast('Failed to load attendance.', 'error');
+      setLiveUpdateError(true);
+      if (!background) showToast('Failed to load attendance.', 'error');
     } finally {
-      setLoading(false);
+      attendanceRequestInFlightRef.current = false;
+      if (!background) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schedule, activeOnly, selectedDate]);
@@ -116,6 +125,28 @@ export default function AttendancePage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Trigger the attendance fetch when its inputs change.
     loadStudents();
   }, [loadStudents]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        pendingId === null &&
+        editing === null &&
+        !addingStudent &&
+        !savingEdit &&
+        !bulkActionInFlightRef.current
+      ) {
+        void loadStudents(true);
+      }
+    };
+
+    const intervalId = window.setInterval(refresh, 2000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [loadStudents, pendingId, editing, addingStudent, savingEdit]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset pagination when the result set changes.
@@ -179,6 +210,7 @@ export default function AttendancePage() {
       return;
     }
 
+    bulkActionInFlightRef.current = true;
     try {
       const responses = await Promise.all(
         targets.map((s) =>
@@ -213,6 +245,7 @@ export default function AttendancePage() {
     } catch {
       showToast('Bulk action failed.', 'error');
     } finally {
+      bulkActionInFlightRef.current = false;
       setActionsMenuOpen(false);
     }
   };
@@ -584,6 +617,9 @@ export default function AttendancePage() {
           {/* <div className="page-header">
             <h2>Attendance</h2>
           </div> */}
+          <div className="small text-end text-muted pb-1" role="status">
+            {liveUpdateError ? 'Live updates reconnecting…' : 'Live updates every 2 seconds'}
+          </div>
 
           {/* Quick add row */}
           <div className="attendance-sticky-area" style={{ position: 'sticky', top: 0, zIndex: 30, background: 'var(--bs-body-bg, #fff)' }}>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 
@@ -42,40 +42,70 @@ export default function EventAttendancePage() {
   const [students, setStudents] = useState<EventStudent[]>([]);
   const [hasGroups, setHasGroups] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
+  const [liveUpdateError, setLiveUpdateError] = useState(false);
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState('ALL');
   const [pendingId, setPendingId] = useState<number | null>(null);
   const [bulkPending, setBulkPending] = useState(false);
+  const attendanceRequestInFlightRef = useRef(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (background = false) => {
+    if (attendanceRequestInFlightRef.current) return;
+    attendanceRequestInFlightRef.current = true;
+    if (!background) setLoading(true);
     try {
       const [eventRes, attendanceRes] = await Promise.all([
-        fetch(`/api/events/${id}`),
-        fetch(`/api/events/${id}/attendance`),
+        background ? Promise.resolve(null) : fetch(`/api/events/${id}`, { cache: 'no-store' }),
+        fetch(`/api/events/${id}/attendance`, { cache: 'no-store' }),
       ]);
 
-      const eventData = await eventRes.json();
-      if (eventData.success) setEventName(eventData.event.event_name);
+      if (eventRes) {
+        const eventData = await eventRes.json();
+        if (eventData.success) setEventName(eventData.event.event_name);
+      }
 
       const attendanceData = await attendanceRes.json();
-      if (attendanceData.success) {
+      if (attendanceRes.ok && attendanceData.success) {
         setHasGroups(attendanceData.hasGroups);
         setStudents(attendanceData.students);
+        setLiveUpdateError(false);
       } else {
-        showToast(attendanceData.message || 'Failed to load attendance.', 'error');
+        setLiveUpdateError(true);
+        if (!background) showToast(attendanceData.message || 'Failed to load attendance.', 'error');
       }
     } catch {
-      showToast('Failed to load attendance.', 'error');
+      setLiveUpdateError(true);
+      if (!background) showToast('Failed to load attendance.', 'error');
     } finally {
-      setLoading(false);
+      attendanceRequestInFlightRef.current = false;
+      if (!background) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Load attendance when this event route is opened.
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        pendingId === null &&
+        !bulkPending
+      ) {
+        void loadData(true);
+      }
+    };
+
+    const intervalId = window.setInterval(refresh, 2000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [loadData, pendingId, bulkPending]);
 
   const handleAction = async (student: EventStudent, action: 'IN' | 'OUT' | 'CANCEL') => {
     setPendingId(student.student_id);
@@ -187,6 +217,9 @@ export default function EventAttendancePage() {
                 month: 'long',
                 day: 'numeric',
               })}
+            </p>
+            <p className={liveUpdateError ? 'small text-warning' : 'small text-muted'} role="status">
+              {liveUpdateError ? 'Live updates reconnecting…' : 'Live updates every 2 seconds'}
             </p>
           </div>
 
