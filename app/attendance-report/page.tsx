@@ -48,6 +48,7 @@ export default function AttendanceReportPage() {
   const [visibleCount, setVisibleCount] = useState(80);
 
   const printRef = useRef<HTMLDivElement>(null);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const params = new URLSearchParams({
@@ -107,6 +108,23 @@ export default function AttendanceReportPage() {
 
   const visibleStudents = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
 
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+    if (loading || !sentinel || filtered.length <= visibleCount) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisibleCount((count) => Math.min(count + 80, filtered.length));
+        }
+      },
+      { rootMargin: '200px' }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [filtered.length, loading, visibleCount]);
+
   const filteredStats = useMemo(() => {
     const summarize = (group: Student[]) => {
       const inCount = group.filter((s) => s.status === 'IN').length;
@@ -165,6 +183,19 @@ export default function AttendanceReportPage() {
   URL.revokeObjectURL(url);
 };
 
+  const handleEmailReport = () => {
+    const reportDate = formatDateAsDDMMYYYY(selectedDate);
+    const params = new URLSearchParams({
+      view: 'cm',
+      fs: '1',
+      to: 'newlifekids.indonesia@gmail.com',
+      su: `Student Attendance ${reportDate}`,
+      body: `Student attendance report date: ${reportDate}`,
+    });
+
+    window.open(`https://mail.google.com/mail/?${params.toString()}`, '_blank', 'noopener,noreferrer');
+  };
+
   // -------------------------------------------------------------------------
   // Print
   // -------------------------------------------------------------------------
@@ -222,6 +253,17 @@ export default function AttendanceReportPage() {
                 <line x1="12" y1="15" x2="12" y2="3" strokeLinecap="round" />
               </svg>
               Export CSV
+            </button>
+            <button
+              className="btn btn-sm btn-outline-secondary"
+              onClick={handleEmailReport}
+              title="Open a Gmail draft"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="me-1">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <path d="m3 7 9 6 9-6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Email report
             </button>
             <button
               className="btn btn-sm btn-outline-secondary"
@@ -423,6 +465,9 @@ export default function AttendanceReportPage() {
               </table>
             </div>
           </div>
+          {!loading && filtered.length > visibleStudents.length && (
+            <div ref={loadMoreRef} aria-hidden="true" style={{ height: 1 }} />
+          )}
 
         </div>
       </div>

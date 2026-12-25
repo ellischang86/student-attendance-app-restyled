@@ -20,6 +20,10 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Emailing an attendance report
+
+On the Attendance Report page, **Email report** opens a Gmail draft addressed to `newlifekids.indonesia@gmail.com` with the selected date in the subject and body. Use **Export CSV** to download the filtered report, then attach that file to the draft yourself.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
