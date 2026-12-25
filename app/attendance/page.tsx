@@ -57,6 +57,7 @@ export default function AttendancePage() {
   const [visibleCount, setVisibleCount] = useState(80);
   const attendanceRequestInFlightRef = useRef(false);
   const bulkActionInFlightRef = useRef(false);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
 
   // ----- Quick add -----
   const [quickAdd, setQuickAdd] = useState({ nickname: '', class_id: '', full_name: '', birthdate: '', member_type: 'yes' as 'yes' | 'no' });
@@ -421,6 +422,23 @@ export default function AttendancePage() {
 }, [students, search, statusFilter, memberFilter]);
 
   const visibleStudents = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
+
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+    if (!sentinel || filtered.length <= visibleCount) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisibleCount((count) => Math.min(count + 80, filtered.length));
+        }
+      },
+      { rootMargin: '200px' }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [filtered.length, visibleCount]);
 
   const stats = useMemo(() => {
     const summarize = (group: Student[]) => {
@@ -952,6 +970,9 @@ export default function AttendancePage() {
               </table>
             </div>
           </div>
+          {filtered.length > visibleStudents.length && (
+            <div ref={loadMoreRef} aria-hidden="true" style={{ height: 1 }} />
+          )}
 
         </div>
       </div>

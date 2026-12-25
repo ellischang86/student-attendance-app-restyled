@@ -400,7 +400,6 @@ a {
 }
 
 .student-mobile-list,
-.student-mobile-show-more,
 .class-mobile-list {
   display: none;
 }
@@ -1601,13 +1600,6 @@ a {
   .student-mobile-list,
   .class-mobile-list {
     display: grid;
-  }
-
-  .student-mobile-show-more {
-    display: flex;
-    justify-content: center;
-    margin-top: 0;
-    padding: 0 0.75rem 0.75rem;
   }
 
   .class-mobile-list {

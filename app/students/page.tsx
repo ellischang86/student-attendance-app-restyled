@@ -63,6 +63,7 @@ export default function StudentsPage() {
   const [importingCsv, setImportingCsv] = useState(false);
   const [csvFileName, setCsvFileName] = useState('');
   const [visibleCount, setVisibleCount] = useState(80);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
 
   const fetchStudents = async () => {
     const res = await fetch('/api/students');
@@ -222,6 +223,23 @@ export default function StudentsPage() {
   });
 
   const visibleStudents = useMemo(() => filteredStudents.slice(0, visibleCount), [filteredStudents, visibleCount]);
+
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+    if (!sentinel || filteredStudents.length <= visibleCount) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisibleCount((count) => Math.min(count + 80, filteredStudents.length));
+        }
+      },
+      { rootMargin: '200px' }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [filteredStudents.length, visibleCount]);
 
   const summary = {
     members: students.filter((student) => student.member_type === 'yes').length,
@@ -638,13 +656,6 @@ export default function StudentsPage() {
               ))
             )}
           </div>
-          {filteredStudents.length > visibleStudents.length && (
-            <div className="student-mobile-show-more">
-              <button className="btn btn-sm btn-outline-secondary" onClick={() => setVisibleCount((count) => count + 80)}>
-                Show more
-              </button>
-            </div>
-          )}
         </div>
 
         <div className="student-desktop-table table-responsive-scroll">
@@ -688,14 +699,10 @@ export default function StudentsPage() {
               )}
             </tbody>
           </table>
-          {filteredStudents.length > visibleStudents.length && (
-            <div className="d-flex justify-content-center mt-3">
-              <button className="btn btn-sm btn-outline-secondary" onClick={() => setVisibleCount((count) => count + 80)}>
-                Show more
-              </button>
-            </div>
-          )}
         </div>
+        {filteredStudents.length > visibleStudents.length && (
+          <div ref={loadMoreRef} aria-hidden="true" style={{ height: 1 }} />
+        )}
       </div>
     </div>
   );
